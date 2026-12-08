@@ -5,7 +5,7 @@
 //   ・GTM- で始まる番号（タグマネージャー）→ タグマネージャーを読む
 //   ・空のあいだは何も読まない（計測しない）
 // 番号を変えたら tools/deploy-rc.sh で本番へ上げる。形が正しいかは tools/check-live.mjs が見る
-window.AIRLOG_GA_ID = '';
+window.AIRLOG_GA_ID = 'GTM-KVSF8VL9';
 
 (function () {
   var id = String(window.AIRLOG_GA_ID || '').trim();
