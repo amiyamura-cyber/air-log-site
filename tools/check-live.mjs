@@ -139,6 +139,16 @@ if (LOCAL) {
   ok('seo.php：足りない分を決まった言葉で埋めない', !/単語|backup_pool|huge_fallback/.test(seoSrc), '決まった言葉で埋める処理が入っている');
 }
 
+// Google アナリティクス（2026-12-08）：公開の2枚が ga.js を読み、管理画面は読まない。番号は空か G-／GTM- の形だけ
+{
+  const read = async f => LOCAL ? fs.readFileSync(path.join(ROOT, f), 'utf8') : (await text(LIVE + f + '?check=' + Date.now())).body;
+  const [top, thx, ga] = [await read('index.html'), await read('thanks.html'), await read('ga.js')];
+  ok('アナリティクス：トップ・サンクスページが ga.js を読み、管理画面は読まない', /<script src="ga\.js"><\/script>/.test(top) && /<script src="ga\.js"><\/script>/.test(thx) && !/ga\.js/.test(admin), 'どれかの読み込みが無い・管理画面が読んでいる');
+  const gaId = (ga.match(/window\.AIRLOG_GA_ID\s*=\s*'([^']*)'/) || [])[1];
+  ok('アナリティクス：ga.js の番号が空か G-／GTM- の形', gaId !== undefined && /^(|G-[A-Z0-9]+|GTM-[A-Z0-9]+)$/.test(gaId.trim()), `番号：${gaId === undefined ? '（ga.js が読めない・書き方が違う）' : gaId}`);
+  console.log(`アナリティクスの番号：${gaId ? gaId : '空（計測していない）'}`);
+}
+
 const bad = results.filter(r => !r.pass);
 for (const r of results) console.log(`${r.pass ? 'OK ' : 'NG '} ${r.name}${r.pass ? '' : ' … ' + r.detail}`);
 console.log(`${LOCAL ? '手元' : '本番'}の点検：${results.length} 件中 OK ${results.length - bad.length}・NG ${bad.length}`);
