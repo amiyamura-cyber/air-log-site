@@ -642,21 +642,18 @@ a.c-pill:hover{background:#fff;color:var(--pink)}
 <div class="l-fixed-cta" id="fixedCta"><button type="button" data-open-contact aria-label="Webでお問い合わせ"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6.5L20.5 7"/></svg><span>Webでお問い合わせ</span></button></div>
 <button class="page-top" id="pageTop" aria-label="ページの先頭へ">TOP</button>
 
-<!-- ===== お問い合わせフォーム（BowNow）=====
+<!-- ===== お問い合わせフォーム（axis）=====
      「無料相談はこちら」「お問い合わせはこちら」（data-open-contact）で開く。
-     BowNow のコードは1ページに1回しか差し込めないので、フォームはここ1か所に置き、2つのボタンから同じ窓を開く。
-     コードはページを開いた時点で読み込む（BowNow の訪問の記録を取るため） -->
+     フォームはここ1か所に置き、2つのボタンから同じ窓を開く。
+     2026-12-14 BowNow（sid_3097bf001a8f7f2e5cee）から axis の問い合わせフォームに貼り替え（担当者の「フォーム貼り替え表」の作業2）。
+     ここで読む contact.js は、記事の資料フォーム（AIRLOG_AXIS_FORMS）も描く -->
 <div class="c-contact-modal is-closed" id="contactModal" aria-hidden="true">
   <div class="c-contact-modal__panel" role="dialog" aria-modal="true" aria-labelledby="contactModalTitle">
     <button type="button" class="c-contact-modal__close" id="contactModalClose" aria-label="閉じる">×</button>
     <h2 class="c-contact-modal__title" id="contactModalTitle">お問い合わせ</h2>
     <div class="c-contact-modal__form">
-<script id="_bownow_cs_sid_3097bf001a8f7f2e5cee">
-var _bownow_cs_sid_3097bf001a8f7f2e5cee = document.createElement('script');
-_bownow_cs_sid_3097bf001a8f7f2e5cee.charset = 'utf-8';
-_bownow_cs_sid_3097bf001a8f7f2e5cee.src = 'https://contents.bownow.jp/forms/sid_3097bf001a8f7f2e5cee/trace.js';
-document.getElementsByTagName('head')[0].appendChild(_bownow_cs_sid_3097bf001a8f7f2e5cee);
-</script>
+<div data-axis-contact="zmnme8v5"></div>
+<script src="https://axis.rc-group.co.jp/contact.js" async></script>
     </div>
   </div>
 </div>
@@ -1226,9 +1223,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     // 本文に入っている BowNow の資料ダウンロードフォームを出す。innerHTML で入れた <script> は動かないので、同じ場所に作り直す。
+    // axis に移したフォーム（AIRLOG_AXIS_FORMS・2026-12-14）は axis の枠に置き換える。表に無いものだけ BowNow のまま出す。
     // クマオカマツコから移した記事のフォームは、エアログ用に複製したフォーム（送信後に airlog/thanks へ飛ぶ・2026-10-20）に差し替える
     container.querySelectorAll('.p-article__content script[id^="_bownow_cs_sid_"]').forEach(function (old) {
       const from = old.id.replace('_bownow_cs_', '');
+      // axis に移したフォームは、BowNow の代わりに axis の枠を置く
+      const axisId = AIRLOG_AXIS_FORMS[from];
+      if (axisId) {
+        const box = document.createElement('div');
+        box.setAttribute('data-axis-contact', axisId);
+        old.replaceWith(box);
+        loadAxisContact();
+        return;
+      }
       const sid = AIRLOG_BOWNOW_FORMS[from] || from;
       const v = '_bownow_cs_' + sid;
       const same = document.getElementById(v);
@@ -1246,6 +1253,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         }, ms);
       });
     });
+
+    // 本文に axis の埋め込みコードをそのまま貼った記事（2026-12-14 担当者の返事：今後の資料DLの記事は axis でフォームを作って本文に貼る）。
+    // 本文の <script> は innerHTML で入れているので動かない。動かない script が残っていると loadAxisContact が「読み込み済み」と取り違えるので外し、
+    // 枠があれば axis のスクリプトに描いてもらう（記事は読み込んでから描くので、axis のスクリプトが先に読み終わっていると枠を描かないため）
+    container.querySelectorAll('.p-article__content script[src*="axis.rc-group.co.jp/contact.js"]').forEach(function (s) { s.remove(); });
+    if (container.querySelector('.p-article__content [data-axis-contact]')) loadAxisContact();
   }
 });
 
@@ -1270,6 +1283,58 @@ const AIRLOG_BOWNOW_FORMS = {
   sid_e5d1599b8271db3fce69: 'sid_49f0c9da3f1145fc5074', sid_5d13de068da436664d58: 'sid_cd1473b5221295fd99a4',
   sid_092ecb4c8d8bd1298aef: 'sid_26429b42b498e98a763e', sid_7e9aa69dc2e21daed699: 'sid_2182d30bae6b634c42db'
 };
+
+// BowNow の資料フォーム → axis のフォーム（2026-12-08 担当者が作成・2026-12-14 貼り替え）。キーは記事本文に入っている BowNow の sid
+// （クマオカマツコ版・エアログ版のどちらの sid でも引ける）。公開記事の BowNow のフォームが全部ここにあるかは tools/check-live.mjs が見る
+const AIRLOG_AXIS_FORMS = {
+  sid_d561073023c636bdd555: 'p2nlqo09', sid_07ce7d03a2ce97d981c2: 'p2nlqo09',
+  sid_589f688d16026a461d39: 'huar3rtk', sid_96b0be8795522b9a05f5: 'huar3rtk',
+  sid_b3394a0eaaa5c953d285: 'opibrln5', sid_01fb58ae002f04ac1720: 'opibrln5',
+  sid_426d987eb3bb250117bb: 'mtb3lt4v', sid_516cd2c9f2e883521786: 'mtb3lt4v',
+  sid_69c3fab5b9ce2a5d0e9e: '5n8mgk7p', sid_bb3c73a6187d4233b2dd: '5n8mgk7p',
+  sid_69bce26c43cb3bee26d9: '2nb0fldh', sid_083c73821b1c4dbac54b: '2nb0fldh',
+  sid_1cce262f7e30856eafe2: 'r1buao8n', sid_c7390e080366257a0da5: 'r1buao8n',
+  sid_8d9cc04ceae6e6772247: 'om5bdpxy', sid_014475e678cf98cebc45: 'om5bdpxy',
+  sid_5d13de068da436664d58: 'rnx2ornh', sid_cd1473b5221295fd99a4: 'rnx2ornh',
+  sid_31f118dca15fa32118b2: 'c9poxllp', sid_206109e713046645dde8: 'c9poxllp',
+  sid_49f0c9da3f1145fc5074: '4wp5mapq', sid_e5d1599b8271db3fce69: '4wp5mapq',
+  sid_5f60a6ea6087f9b6d9ca: 'o8wmtz1z', sid_e12067a651bde1d5abf3: 'o8wmtz1z',
+  sid_26429b42b498e98a763e: 'xhtngp5a', sid_092ecb4c8d8bd1298aef: 'xhtngp5a',
+  sid_2182d30bae6b634c42db: 'ciwd3ny7', sid_7e9aa69dc2e21daed699: 'ciwd3ny7',
+  sid_c4895421e95cb3f0f129: 'llzwfnji', sid_57adef27e8babac52b68: 'llzwfnji',
+  sid_a594feb929a713a4b1d5: '2u0d1pyq', sid_ac046e35357b85768785: '2u0d1pyq',
+  sid_867345fadc5ce0ebd88a: 'ly16n26a', sid_d587e30850411aaf33ae: 'ly16n26a',
+  sid_ed0fa742b8f3dbf5f5eb: 'bmaoiszm', sid_d6ef889cea2b4d82efa5: 'bmaoiszm',
+  sid_5f35ef17d9e222847b52: 'do1u3h4u', sid_fe64d94387b5e99f2fc8: 'do1u3h4u',
+  sid_35f1f14d8d332af8142a: 'q8askzx3', sid_e854022db64ed07f8fd3: 'q8askzx3',
+  sid_191bfa4f2aa5fea67feb: 'x03m6rvc', sid_3bbdd38624caf2e8cf1e: 'x03m6rvc',
+  sid_d63dc697aba84e602f06: 'gdmxcm65', sid_7bd71e5a873809c0271d: 'gdmxcm65',
+  sid_d7232a4bb76b3f8253cd: 'd8qjw6b0', sid_8838750aeaa5031e4687: 'd8qjw6b0',
+  sid_5e3db842369627b003ef: '1ghl2vio', sid_b78ce97f45f844946d80: '1ghl2vio',
+  sid_2d050936f757dc37aed9: 'zun1odtr', sid_9502b61a4e1809e23bd9: 'zun1odtr',
+  sid_53956373b454bb046c19: 'jkdvd2ev', sid_3f6456707930cbb04014: 'jkdvd2ev',
+  sid_59b60666f626436ac20e: '68tat6rp', sid_f37943930368c014c372: '68tat6rp',
+  sid_8165335b7a2f8dc10230: 'r7zkiwri', sid_6907149c7e054122f5a6: 'r7zkiwri',
+  sid_d6bc947efbd75e27a627: 'dyht6x1j', sid_43be130ac0df9fe41555: 'dyht6x1j',
+  sid_7f0a6f9ecfcc6abb0b10: 'jexqv6at', sid_611fe5713747951a6c56: 'jexqv6at',
+  sid_ff91591abd11ab944f2e: 'an4fqpzr', sid_bc92069f09b34cb2311a: 'an4fqpzr',
+  sid_eba6851f555af28a5f98: '7vc8kean', sid_982a97518272b27f2f9b: '7vc8kean',
+  sid_722483b421a08e54664a: '1ie0f4h4', sid_a5c0e5003a6523b5b8ae: '1ie0f4h4',
+  sid_e7a3dd3970ca9bd224dd: 'owszrmct', sid_dd38d6f1e263f5501205: 'owszrmct',
+  sid_b943ca5a4239478f6194: '280wllxa', sid_0fa4244918258f0e0309: '280wllxa',
+  sid_0f9415b60f1a3a9f5390: 'vzgy2aw6', sid_97b742c087130ab866aa: 'vzgy2aw6',
+  sid_169ba25f0736934717ab: 'qobmavbh', sid_d42378a1e9d616e67c70: 'xl4sivlo',
+};
+
+// axis のフォームを描くスクリプトを1回だけ読み込む。読み込み済みなら、あとから足した枠を描き直してもらう
+function loadAxisContact() {
+  if (window.AxisContact) { window.AxisContact.scan(); return; }
+  if (document.querySelector('script[src^="https://axis.rc-group.co.jp/contact.js"]')) return;
+  const s = document.createElement('script');
+  s.src = 'https://axis.rc-group.co.jp/contact.js';
+  s.async = true;
+  document.head.appendChild(s);
+}
 </script>
 </body>
 </html>

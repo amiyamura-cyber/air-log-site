@@ -5,7 +5,7 @@
 //   node tools/check-live.mjs --local    … 手元の admin.html を確かめる（本番の代わりに。上げる前の点検用）
 //
 // 結果は tools/.check-live.json に残す（いつ・どちらを・何が OK／NG だったか。git には入れない）
-// 叩くのは十数回だけ（1回10秒ほど）。記事を1本ずつ叩くことはしない
+// 叩くのは十数回だけ（1回10秒ほど）。記事を1本ずつ叩くことはしない（axis のフォームだけは種類ごとに1回ずつ聞く・2026-12-14）
 //
 // なぜあるか（2026-11-13）：
 //   1か所の決まりを変えたのに、それに頼っているほかの場所を確かめず、同じ形の不具合を何度も出した。
@@ -147,6 +147,40 @@ if (LOCAL) {
   const gaId = (ga.match(/window\.AIRLOG_GA_ID\s*=\s*'([^']*)'/) || [])[1];
   ok('アナリティクス：ga.js の番号が空か G-／GTM- の形', gaId !== undefined && /^(|G-[A-Z0-9]+|GTM-[A-Z0-9]+)$/.test(gaId.trim()), `番号：${gaId === undefined ? '（ga.js が読めない・書き方が違う）' : gaId}`);
   console.log(`アナリティクスの番号：${gaId ? gaId : '空（計測していない）'}`);
+}
+
+// フォームの貼り替え（2026-12-14 BowNow → axis。担当者の「フォーム貼り替え表」）
+//   ・問い合わせの窓は axis（BowNow のフォームが残っていない）
+//   ・ばらつき：公開記事の本文にある BowNow のフォームのうち、axis の対応表（AIRLOG_AXIS_FORMS）に無いもの＝BowNow のまま出ている記事を数える
+//   ・本文に axis の埋め込みコードを直接貼った記事でも枠を描く処理がある（今後の資料DLの記事はこの形で足す・担当者の返事）
+//   ・使う axis のフォーム（窓・対応表・本文に直接貼った枠）が axis で公開中（止まっている・消えていると、記事や窓にフォームが出ない）
+// LONG-RUN-OK：axis は種類ごとに1回（2026-12-14 で39個・同時に聞いて0.2秒ほど）。結果はほかの項目と同じく ok() に入り、最後に tools/.check-live.json へ書き出す（RESULT_FILE）。
+//   点検は上げるたびに今の状態を見るためのものなので、前回の結果は使い回さない
+{
+  const read = async f => LOCAL ? fs.readFileSync(path.join(ROOT, f), 'utf8') : (await text(LIVE + f + '?check=' + Date.now())).body;
+  const top = await read('index.html');
+  const modal = (top.split('class="c-contact-modal__form">')[1] || '').slice(0, 400);
+  const modalId = (modal.match(/data-axis-contact="([a-z0-9]+)"/) || [])[1];
+  ok('フォーム：問い合わせの窓が axis（BowNow のフォームが残っていない）', !!modalId && /<script src="https:\/\/axis\.rc-group\.co\.jp\/contact\.js" async><\/script>/.test(modal) && !/_bownow_cs_sid_/.test(modal), `窓の axis ID：${modalId || '（無し）'}・BowNow：${/_bownow_cs_sid_/.test(modal) ? '残っている' : '無し'}`);
+  const axisMap = Object.fromEntries([...((top.match(/const AIRLOG_AXIS_FORMS = \{([\s\S]*?)\};/) || [])[1] || '').matchAll(/(sid_[0-9a-f]{20}): '([a-z0-9]+)'/g)].map(m => [m[1], m[2]]));
+  ok('フォーム：本文の BowNow を axis の枠に置き換え、本文に直接貼った axis の枠も描く', Object.keys(axisMap).length > 0 && /const axisId = AIRLOG_AXIS_FORMS\[from\];/.test(top) && /if \(container\.querySelector\('\.p-article__content \[data-axis-contact\]'\)\) loadAxisContact\(\);/.test(top) && /function loadAxisContact\(\)/.test(top), `対応表 ${Object.keys(axisMap).length} 件。置き換え・直接貼った枠を描く・読み込みのどれかが無い`);
+  const cq = await post(`${FS}:runQuery`, { structuredQuery: { from: [{ collectionId: 'posts' }], where: PUBLIC_ONLY, select: { fields: [{ fieldPath: 'content' }] } } });
+  const bodies = cq.status === 200 ? JSON.parse(cq.body).filter(r => r.document).map(r => ({ id: r.document.name.split('/').pop(), content: r.document.fields?.content?.stringValue || '' })) : [];
+  const withBownow = bodies.map(b => ({ id: b.id, sids: [...new Set([...b.content.matchAll(/_bownow_cs_(sid_[0-9a-f]{20})/g)].map(m => m[1]))] })).filter(b => b.sids.length);
+  const leftover = withBownow.filter(b => b.sids.some(s => !axisMap[s]));
+  ok('フォーム：公開記事の BowNow のフォームは全部 axis の対応表にある（BowNow のまま出ている記事が無い）', bodies.length > 0 && leftover.length === 0, `HTTP ${cq.status}・公開 ${bodies.length} 本・BowNow のフォーム入り ${withBownow.length} 本・対応表に無い ${leftover.length} 本 ${leftover.slice(0, 5).map(b => `${b.id}(${b.sids.join(',')})`).join(' ')}`);
+  const pasted = bodies.flatMap(b => [...b.content.matchAll(/data-axis-contact=\\?["']([a-z0-9]+)/g)].map(m => m[1]));
+  const axisIds = [...new Set([modalId, ...Object.values(axisMap), ...pasted].filter(Boolean))];
+  const dead = [];
+  await Promise.all(axisIds.map(async id => {
+    try {
+      const r = await fetch('https://axis.rc-group.co.jp/api/contact/public/' + encodeURIComponent(id));
+      const j = r.ok ? await r.json() : null;
+      if (!j || j.status !== 'active') dead.push(`${id}(${j ? j.status : 'HTTP ' + r.status})`);
+    } catch (e) { dead.push(`${id}(読めない)`); }
+  }));
+  ok('フォーム：使う axis のフォームが全部公開中（窓・対応表・本文に直接貼った枠）', axisIds.length > 0 && dead.length === 0, `${axisIds.length} 個のうち出ないもの ${dead.length} 個 ${dead.join(' ')}`);
+  console.log(`axis のフォーム：${axisIds.length} 個（本文に直接貼った枠 ${new Set(pasted).size} 個）・BowNow のフォーム入りの公開記事 ${withBownow.length} 本`);
 }
 
 const bad = results.filter(r => !r.pass);
