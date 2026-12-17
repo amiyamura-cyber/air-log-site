@@ -149,6 +149,19 @@ if (LOCAL) {
   console.log(`アナリティクスの番号：${gaId ? gaId : '空（計測していない）'}`);
 }
 
+// 日付は公開日（2026-12-17 宮村さん「公開日にそろえる」）：「更新日」と書いて作った日を出していた（ラベルと中身の食い違い）。
+// ばらつき：日付を出す場所・並べる場所を数え、全部が公開日（pubLabel／pubWhen）を通っているかを見る
+{
+  const top = LOCAL ? fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8') : (await text(LIVE + '?check=' + Date.now())).body;
+  const shown = (top.match(/\$\{(?:post|p)\.displayDate/g) || []).length;
+  const labels = (top.match(/公開日(?:<\/span>|&nbsp;:&nbsp;| )\$\{pubLabel\((?:post|p)\)\}/g) || []).length;
+  ok('公開ページ：日付は全部「公開日」で、公開日（pubLabel）を出す', !/更新日/.test(top) && shown === 0 && labels === 4, `「更新日」${/更新日/.test(top) ? 'が残っている' : '無し'}・作った日を直接出す場所 ${shown}・公開日を出す場所 ${labels}（4のはず：カード2・関連記事・記事ページ）`);
+  ok('公開ページ：並び（新しい順）は公開日（pubWhen）で決める', /function pubWhen\(post\)/.test(top) && !/new Date\(b\.date \|\| 0\) - new Date\(a\.date/.test(top), '並びが作った日（date）のまま');
+  ok('管理画面：初めて公開にした保存で公開日を記録し、複製は持ち越さない', /const dates = publishDates\(existing, statusVal, startWhen, now\);/.test(admin) && /\.\.\.dates,/.test(admin) && /delete copy\.publishedAt;/.test(admin) && !/date: originalDate/.test(admin), '保存で作った日を引き継いだまま／複製が元の公開日を持ち越す');
+  ok('管理画面：フォームで保存しても、フォームで扱わない項目（作業表のメモ・移行元）を消さない', /const postData = \{\s*(\/\/[^\n]*\n\s*)*\.\.\.\(existing \|\| \{\}\),/.test(admin) && /existing = currentData\.find\(p => p\.id === inputs\.id\.value\) \|\| null;/.test(admin), '記事を丸ごと置き換えて、作業表の修正1・修正2のメモと「済」・移行元の記録が消える');
+  ok('管理画面：日付のラベルに「更新:」で作った日を出さない', !/更新: ' \+ \(?p(ost)?\.displayDate|更新: \$\{post\.displayDate\}/.test(admin), '「更新:」のまま作った日を出す場所が残っている');
+}
+
 // フォームの貼り替え（2026-12-14 BowNow → axis。担当者の「フォーム貼り替え表」）
 //   ・問い合わせの窓は axis（BowNow のフォームが残っていない）
 //   ・ばらつき：公開記事の本文にある BowNow のフォームのうち、axis の対応表（AIRLOG_AXIS_FORMS）に無いもの＝BowNow のまま出ている記事を数える

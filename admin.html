@@ -1112,6 +1112,48 @@ document.addEventListener('DOMContentLoaded', () => {
     if (post.startDate) return st === 'now';
     return post.status === 'public' || post.status === '公開' || post.status === undefined;
   }
+  // 公開日（2026-12-17 宮村さん「公開日にそろえる」）。サイトに出す日付・並びはこれで決める。公開ページ（index.html）の pubWhen と同じ決め方
+  // ・公開日の欄（startDate）が入っていればその日
+  // ・入っていなければ date（初めて公開にして保存した日。12/17 より前の記事は作った日のまま）
+  function pubWhen(post) {
+    return parseWhen(post.startDate, false) || (post.date ? new Date(post.date) : null);
+  }
+  function pubLabel(post) {
+    const d = pubWhen(post);
+    return d && !isNaN(d) ? formatDate(d) : (post.displayDate || '');
+  }
+  // 一度でも公開したか。まだ一度も公開していない下書きの日付は「作成日」として出す
+  function everPublished(post) {
+    if (post.publishedAt) return true;
+    if (!(post.status === 'public' || post.status === '公開' || post.status === undefined)) return false;
+    return post.startDate ? periodState(post) !== 'before' : true;
+  }
+  function dateCaption(post) {
+    return (everPublished(post) ? '公開日: ' : post.startDate ? '公開予定日: ' : '作成日: ') + pubLabel(post);
+  }
+  // 保存するときの日付。初めて公開にした保存で、その日を公開日として記録する（下書きで作って後日公開した記事が、作った日で出ないように）
+  // ・date／displayDate＝公開日（並び・表示に使う）。publishedAt＝初めて公開した日時（一度入れたら変えない。非公開に戻してまた公開しても動かない）
+  function publishDates(existing, statusVal, startWhen, now) {
+    const start = parseWhen(startWhen, false);
+    // 公開日の欄が入っていればその日。publishedAt は公開にして保存したときだけ入れる（下書きのまま欄だけ入れた記事に「公開した」と記録しない）
+    // Firestore は値が undefined の項目を保存できないので、入れないときは項目ごと作らない
+    if (start) {
+      const at = (existing && existing.publishedAt) || (statusVal === 'public' ? start.toISOString() : '');
+      return { date: start.toISOString(), displayDate: formatDate(start), ...(at ? { publishedAt: at } : {}) };
+    }
+    if (existing && existing.publishedAt) return { date: existing.date, displayDate: formatDate(new Date(existing.date)), publishedAt: existing.publishedAt };
+    if (statusVal === 'public') {
+      // 12/17 より前から公開している記事（publishedAt が無い）は、今の日付を公開日として引き継ぐ
+      if (existing && everPublished(existing)) {
+        const was = pubWhen(existing) || now;
+        return { date: was.toISOString(), displayDate: formatDate(was), publishedAt: was.toISOString() };
+      }
+      return { date: now.toISOString(), displayDate: formatDate(now), publishedAt: now.toISOString() };
+    }
+    // まだ一度も公開していない下書き：作った日を入れておく（公開したときに書き換わる）
+    const made = existing && existing.date ? new Date(existing.date) : now;
+    return { date: made.toISOString(), displayDate: formatDate(made) };
+  }
   function shortJpDate(str) {
     const d = parseWhen(str, false);
     if (!d) return str;
@@ -1250,16 +1292,13 @@ document.addEventListener('DOMContentLoaded', () => {
       return true;
     });
 
-    // 並べ替え。公開日が入っていないものは最後にまとめる
+    // 並べ替え。公開日は pubWhen（公開日の欄、無ければ初めて公開した日）。更新は最後に保存した日時（updatedAt）
     const sort = document.getElementById('sheetSort').value;
+    const pubMs = p => { const d = pubWhen(p); return d && !isNaN(d) ? d.getTime() : 0; };
     rows.sort(function (a, b) {
       if (sort === 'title') return String(a.title || '').localeCompare(String(b.title || ''), 'ja');
-      if (sort === 'updDesc') return String(b.date || '').localeCompare(String(a.date || ''));
-      const da = a.startDate || '', dbb = b.startDate || '';
-      if (!da && !dbb) return String(b.date || '').localeCompare(String(a.date || ''));
-      if (!da) return 1;
-      if (!dbb) return -1;
-      return sort === 'pubAsc' ? da.localeCompare(dbb) : dbb.localeCompare(da);
+      if (sort === 'updDesc') return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+      return sort === 'pubAsc' ? pubMs(a) - pubMs(b) : pubMs(b) - pubMs(a);
     });
 
     document.getElementById('sheetCount').textContent = rows.length + ' 件 / 全 ' + sheetPosts.length + ' 件';
@@ -1294,7 +1333,7 @@ document.addEventListener('DOMContentLoaded', () => {
       a.textContent = p.title || '（タイトル未入力）';
       const sub = document.createElement('span');
       sub.className = 'c-sheet__sub';
-      sub.textContent = (isLive(p) ? '公開中' : '未公開') + '　更新: ' + (p.displayDate || '');
+      sub.textContent = (isLive(p) ? '公開中' : '未公開') + '　' + dateCaption(p);
       a.appendChild(sub);
       tdTitle.appendChild(a);
 
@@ -1451,7 +1490,7 @@ document.addEventListener('DOMContentLoaded', () => {
               ${tagLine(post)}
             </div>
             <div class="p-card__footer">
-              <span class="p-card__date">更新: ${post.displayDate}</span>${periodBadge(post)}
+              <span class="p-card__date">${esc(dateCaption(post))}</span>${periodBadge(post)}
               <div class="p-card__actions">
                 <button type="button" class="p-card__btn p-card__btn--copy" data-id="${post.id}" title="この記事を複製する（確認の窓で「保存する」を押したときだけ記事が増えます）">複製</button>
                 <button type="button" class="p-card__btn p-card__btn--edit" data-id="${post.id}">編集</button>
@@ -1479,26 +1518,31 @@ document.addEventListener('DOMContentLoaded', () => {
     for (const radio of inputs.status) if (radio.checked) statusVal = radio.value;
     const tagArray = inputs.tags.value.split(',').map(t => t.trim()).filter(t => t !== '');
     
-    // 日付を引き継ぐための処理
-    let originalDate = now.toISOString();
+    // 日付を引き継ぐための処理（公開日の決め方は publishDates）
+    let existing = null;
     if(isEdit) {
         const currentData = await loadData();
         if (loadDataError) { alert('【エラー】記事を読み込めなかったので保存を止めました（元の日付が書き換わるのを防ぐため）。ページを再読み込みしてからやり直してください。'); return; }
-        const existing = currentData.find(p => p.id === inputs.id.value);
-        if(existing) originalDate = existing.date;
+        existing = currentData.find(p => p.id === inputs.id.value) || null;
     }
+    const startWhen = joinWhen(inputs.startDate.value, inputs.startTime.value);
+    const dates = publishDates(existing, statusVal, startWhen, now);
 
     const postData = {
+      // フォームで扱わない項目（作業表の修正1・修正2のメモと「済」・移行元の記録など）は元の記事から引き継ぐ。
+      // set() は記事を丸ごと置き換えるので、ここに無い項目は編集のたびに消えていた（2026-12-17 に見つけた穴）
+      ...(existing || {}),
       id: isEdit ? inputs.id.value : generateId(), title: inputs.title.value, genre: inputs.genre.value,
       tags: tagArray, status: statusVal, keyword: existingKeyword || autoKeyword(),
-      startDate: joinWhen(inputs.startDate.value, inputs.startTime.value),
+      startDate: startWhen,
       endDate: joinWhen(inputs.endDate.value, inputs.endTime.value),
       toc: inputs.toc.value, 
       content: inputs.content.value,
       // 画像を消したのでなければ、空になっていても元の画像を守る
       coverImage: inputs.coverImageData.value || (coverRemoved ? '' : existingCover),
       coverPositionX: imagePositionSliderX.value, coverPositionY: imagePositionSliderY.value,
-      date: originalDate, displayDate: formatDate(new Date(originalDate)),
+      // 公開日（date／displayDate）と、初めて公開した日時（publishedAt。まだ公開していない下書きには項目を作らない）
+      ...dates,
       // 作業表に自動で記録する分
       author: (isEdit && existingAuthor) ? existingAuthor : autoAuthorName(),
       updatedBy: autoAuthorName(),
@@ -1652,6 +1696,8 @@ document.addEventListener('DOMContentLoaded', () => {
       author: autoAuthorName(), updatedBy: autoAuthorName(), updatedAt: nowStamp(),
       copiedFrom: post.copiedFrom || post.id
     });
+    // 複製はまだ一度も公開していない下書き。元の記事の「初めて公開した日時」を持ち越さない（公開したときにその日が公開日になる）
+    delete copy.publishedAt;
     try {
       await db.collection('posts').doc(copy.id).set(copy);
       closeCopyDialog();
@@ -1681,7 +1727,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const st = document.getElementById('deleteStatus');
     st.textContent = isPublic ? '公開中' : '非公開（下書き）';
     st.className = 'c-deldlg__status ' + (isPublic ? 'c-deldlg__status--public' : 'c-deldlg__status--draft');
-    document.getElementById('deleteDate').textContent = post.displayDate ? ('更新: ' + post.displayDate) : '';
+    document.getElementById('deleteDate').textContent = pubLabel(post) ? dateCaption(post) : '';
 
     const warn = document.getElementById('deleteWarn');
     const msgs = [];

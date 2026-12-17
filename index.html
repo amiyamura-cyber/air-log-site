@@ -728,6 +728,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (post.startDate) return startReached(post);
     return true;
   }
+  // 公開日（2026-12-17 宮村さん「公開日にそろえる」）。表示・並びは全部これで決める。管理画面（admin.html）の pubWhen と同じ決め方
+  // ・公開日の欄（startDate）が入っていればその日
+  // ・入っていなければ date（初めて公開にして保存した日。12/17 より前の記事は作った日のまま）
+  function pubWhen(post) {
+    const s = parseWhen(post.startDate, false);
+    if (s) return s;
+    const d = post.date ? new Date(post.date) : null;
+    return d && !isNaN(d) ? d : null;
+  }
+  function pubLabel(post) {
+    const d = pubWhen(post);
+    if (!d) return post.displayDate || '';
+    const p = (n) => ('0' + n).slice(-2);
+    return d.getFullYear() + '.' + p(d.getMonth() + 1) + '.' + p(d.getDate());
+  }
   function formatJpDate(str) {
     const d = parseWhen(str, false);
     if (!d) return str;
@@ -904,7 +919,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // 公開中の記事を新しい順に（カード・サイドの最新記事・関連記事・一覧で共通）
   function latestVisible() {
-    return globalPosts.filter(isVisible).sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0));
+    const ms = p => { const d = pubWhen(p); return d ? d.getTime() : 0; };
+    return globalPosts.filter(isVisible).sort((a,b) => ms(b) - ms(a));
   }
   function coverOf(post) {
     return post.coverImage || `https://via.placeholder.com/600x400/e3f2fd/1a73e8?text=${encodeURIComponent(post.genre || 'No Image')}`;
@@ -952,7 +968,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="p-ycard__info">
           <h3 class="p-card__title"><a href="?id=${post.id}" onclick="event.stopPropagation()">${post.title || '無題'}</a></h3>
           <div class="p-card__cats">${pillHtml(post)}</div>
-          <p class="p-card__date"><span>更新日</span>${post.displayDate || ''}</p>
+          <p class="p-card__date"><span>公開日</span>${pubLabel(post)}</p>
         </div>
       </article>`;
   }
@@ -999,7 +1015,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="p-card__body">
           <h3 class="p-card__title"><a href="?id=${post.id}" onclick="event.stopPropagation()">${post.title || '無題'}</a></h3>
           <div class="p-card__cats">${pillHtml(post)}</div>
-          <p class="p-card__date"><span>更新日</span>${post.displayDate || ''}</p>
+          <p class="p-card__date"><span>公開日</span>${pubLabel(post)}</p>
         </div>
       </article>`;
     }
@@ -1150,12 +1166,12 @@ document.addEventListener('DOMContentLoaded', async () => {
           <a class="p-relation__item" href="?id=${p.id}">
             <img src="${coverOf(p)}" alt="" loading="lazy" style="${posOf(p)}">
             <h3>${p.title || '無題'}</h3>
-            <time>更新日 ${p.displayDate || ''}</time>
+            <time>公開日 ${pubLabel(p)}</time>
           </a>`).join('')}
         </div>` : '';
 
     container.innerHTML = `
-        <div class="p-article__time">更新日&nbsp;:&nbsp;${post.displayDate || ''}</div>
+        <div class="p-article__time">公開日&nbsp;:&nbsp;${pubLabel(post)}</div>
         ${noticeHtml}
         <h1 class="p-article__title">${post.title}</h1>
         <div class="p-article__cats">${pillHtml(post)}</div>
